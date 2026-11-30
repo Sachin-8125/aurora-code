@@ -1,0 +1,97 @@
+{
+  "name": "aurora-code",
+  "displayName": "Aurora Code",
+  "version": "1.0.0",
+  "description": "Sidebar chat for Arena AI models, with one-click file and selection attachments.",
+  "publisher": "local",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["AI", "Chat"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "auroraCode", "title": "Arena", "icon": "media/icon.svg" }
+      ]
+    },
+    "views": {
+      "auroraCode": [
+        { "type": "webview", "id": "auroraCode.sidebar", "name": "Chat" }
+      ]
+    },
+    "commands": [
+      { "command": "auroraCode.setApiKey", "title": "Set API Key", "category": "Arena Chat" },
+      { "command": "auroraCode.clearApiKey", "title": "Remove API Key", "category": "Arena Chat" },
+      { "command": "auroraCode.newChat", "title": "New Chat", "category": "Arena Chat", "icon": "$(add)" },
+      { "command": "auroraCode.history", "title": "Chat History", "category": "Arena Chat", "icon": "$(history)" },
+      { "command": "auroraCode.deleteChat", "title": "Delete Chat…", "category": "Arena Chat" },
+      { "command": "auroraCode.attachSelection", "title": "Attach Selection to Chat", "category": "Arena Chat" },
+      { "command": "auroraCode.attachFile", "title": "Attach File to Chat", "category": "Arena Chat" },
+      { "command": "auroraCode.openLog", "title": "Show Log", "category": "Arena Chat" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "auroraCode.newChat", "when": "view == auroraCode.sidebar", "group": "navigation@1" },
+        { "command": "auroraCode.history", "when": "view == auroraCode.sidebar", "group": "navigation@2" }
+      ],
+      "editor/context": [
+        { "command": "auroraCode.attachSelection", "when": "editorHasSelection", "group": "9_auroraCode@1" },
+        { "command": "auroraCode.attachFile", "when": "editorTextFocus", "group": "9_auroraCode@2" }
+      ],
+      "explorer/context": [
+        { "command": "auroraCode.attachFile", "when": "!explorerResourceIsFolder", "group": "9_auroraCode" }
+      ]
+    },
+    "configuration": {
+      "title": "Arena Chat",
+      "properties": {
+        "auroraCode.baseUrl": {
+          "type": "string",
+          "default": "https://api.preview.arena.ai/v1",
+          "description": "Base URL of the Arena API (OpenAI-compatible)."
+        },
+        "auroraCode.defaultMode": {
+          "type": "string",
+          "enum": ["auto", "max", "fast", "cheap"],
+          "default": "auto",
+          "description": "Routing mode used until you pick one in the sidebar."
+        },
+        "auroraCode.model": {
+          "type": "string",
+          "default": "",
+          "description": "Use one specific model name instead of a routing mode. Leave empty to use the mode selector."
+        },
+        "auroraCode.systemPrompt": {
+          "type": "string",
+          "default": "You are a concise coding assistant working inside VS Code. Reply in Markdown and put code in fenced blocks with a language tag.",
+          "description": "System prompt sent with every request."
+        },
+        "auroraCode.maxAttachmentKB": {
+          "type": "number",
+          "default": 64,
+          "minimum": 1,
+          "maximum": 512,
+          "description": "Largest attachment, in KB. Bigger files are cut at a line boundary and marked as truncated."
+        },
+        "auroraCode.maxContextChars": {
+          "type": "number",
+          "default": 120000,
+          "minimum": 4000,
+          "description": "Most characters of history sent per request. The oldest messages are dropped first."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc -p . && tsc -p webview",
+    "package": "npm run typecheck && npm run build && vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.146.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
