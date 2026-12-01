@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import type * as vscode from "vscode";
 import type { ChatMessage, Conversation } from "./protocol";
 
-const KEY = "arenaChat.conversations.v1";
+const KEY = "auroraCode.conversations.v1";
 const MAX_CONVERSATIONS = 30;
 const MAX_MESSAGES = 200;
 const SAVE_DELAY_MS = 400;

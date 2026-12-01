@@ -14,8 +14,8 @@ import {
   type WebviewToHost,
 } from "./protocol";
 
-const SECRET_KEY = "arenaChat.apiKey";
-const MODE_KEY = "arenaChat.mode";
+const SECRET_KEY = "auroraCode.apiKey";
+const MODE_KEY = "auroraCode.mode";
 const FLUSH_MS = 40;
 
 export interface StatusInfo {
@@ -33,7 +33,7 @@ interface Inflight {
 export class SidebarProvider
   implements vscode.WebviewViewProvider, vscode.Disposable
 {
-  static readonly viewType = "arenaChat.sidebar";
+  static readonly viewType = "auroraCode.sidebar";
 
   private view?: vscode.WebviewView;
   private ready = false;
@@ -101,7 +101,7 @@ export class SidebarProvider
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${style}">
-<title>Arena Chat</title>
+<title>Aurora Code</title>
 </head>
 <body>
 <div id="app"></div>
@@ -113,7 +113,7 @@ export class SidebarProvider
   // ---- settings helpers -----------------------------------------------------
 
   private cfg() {
-    return vscode.workspace.getConfiguration("arenaChat");
+    return vscode.workspace.getConfiguration("auroraCode");
   }
   private modelOverride(): string {
     return (this.cfg().get<string>("model") ?? "").trim();
@@ -485,7 +485,7 @@ export class SidebarProvider
         if (!editor) throw new AttachError("Open a file first.");
         attachment = fromEditor(editor, kind, this.maxKB());
       }
-      await vscode.commands.executeCommand("arenaChat.sidebar.focus");
+      await vscode.commands.executeCommand("auroraCode.sidebar.focus");
       this.postOrQueue({ type: "attached", attachment });
       this.postOrQueue({ type: "focusComposer" });
     } catch (err) {

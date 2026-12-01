@@ -19,14 +19,14 @@
       ]
     },
     "commands": [
-      { "command": "auroraCode.setApiKey", "title": "Set API Key", "category": "Arena Chat" },
-      { "command": "auroraCode.clearApiKey", "title": "Remove API Key", "category": "Arena Chat" },
-      { "command": "auroraCode.newChat", "title": "New Chat", "category": "Arena Chat", "icon": "$(add)" },
-      { "command": "auroraCode.history", "title": "Chat History", "category": "Arena Chat", "icon": "$(history)" },
-      { "command": "auroraCode.deleteChat", "title": "Delete Chat…", "category": "Arena Chat" },
-      { "command": "auroraCode.attachSelection", "title": "Attach Selection to Chat", "category": "Arena Chat" },
-      { "command": "auroraCode.attachFile", "title": "Attach File to Chat", "category": "Arena Chat" },
-      { "command": "auroraCode.openLog", "title": "Show Log", "category": "Arena Chat" }
+      { "command": "auroraCode.setApiKey", "title": "Set API Key", "category": "Aurora Code" },
+      { "command": "auroraCode.clearApiKey", "title": "Remove API Key", "category": "Aurora Code" },
+      { "command": "auroraCode.newChat", "title": "New Chat", "category": "Aurora Code", "icon": "$(add)" },
+      { "command": "auroraCode.history", "title": "Chat History", "category": "Aurora Code", "icon": "$(history)" },
+      { "command": "auroraCode.deleteChat", "title": "Delete Chat…", "category": "Aurora Code" },
+      { "command": "auroraCode.attachSelection", "title": "Attach Selection to Chat", "category": "Aurora Code" },
+      { "command": "auroraCode.attachFile", "title": "Attach File to Chat", "category": "Aurora Code" },
+      { "command": "auroraCode.openLog", "title": "Show Log", "category": "Aurora Code" }
     ],
     "menus": {
       "view/title": [
@@ -42,7 +42,7 @@
       ]
     },
     "configuration": {
-      "title": "Arena Chat",
+      "title": "Aurora Code",
       "properties": {
         "auroraCode.baseUrl": {
           "type": "string",

@@ -5,7 +5,7 @@ import { SidebarProvider } from "./sidebarProvider";
 let store: ChatStore | undefined;
 
 export function activate(ctx: vscode.ExtensionContext) {
-  const log = vscode.window.createOutputChannel("Arena Chat");
+  const log = vscode.window.createOutputChannel("Aurora Code");
   store = new ChatStore(ctx.globalState);
   const provider = new SidebarProvider(ctx, store, log);
 
@@ -13,11 +13,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.StatusBarAlignment.Right,
     50,
   );
-  status.command = "arenaChat.sidebar.focus";
+  status.command = "auroraCode.sidebar.focus";
   const paint = (s: { busy: boolean; label: string; error?: string }) => {
     status.text = `${s.busy ? "$(sync~spin)" : s.error ? "$(warning)" : "$(comment-discussion)"} Arena ${s.label}`;
     status.tooltip =
-      s.error ?? (s.busy ? "Arena is answering…" : "Open Arena Chat");
+      s.error ?? (s.busy ? "Arena is answering…" : "Open Aurora Code");
     status.backgroundColor =
       s.error && !s.busy
         ? new vscode.ThemeColor("statusBarItem.warningBackground")
@@ -27,7 +27,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     busy: false,
     label:
       vscode.workspace
-        .getConfiguration("arenaChat")
+        .getConfiguration("auroraCode")
         .get<string>("defaultMode") ?? "auto",
   });
   status.show();
@@ -50,21 +50,21 @@ export function activate(ctx: vscode.ExtensionContext) {
         webviewOptions: { retainContextWhenHidden: true },
       },
     ),
-    reg("arenaChat.setApiKey", () => provider.setApiKey()),
-    reg("arenaChat.clearApiKey", () => provider.clearApiKey()),
-    reg("arenaChat.newChat", () => provider.newChat()),
-    reg("arenaChat.history", () => provider.showHistory()),
-    reg("arenaChat.deleteChat", () => provider.deleteChat()),
-    reg("arenaChat.attachSelection", () =>
+    reg("auroraCode.setApiKey", () => provider.setApiKey()),
+    reg("auroraCode.clearApiKey", () => provider.clearApiKey()),
+    reg("auroraCode.newChat", () => provider.newChat()),
+    reg("auroraCode.history", () => provider.showHistory()),
+    reg("auroraCode.deleteChat", () => provider.deleteChat()),
+    reg("auroraCode.attachSelection", () =>
       provider.attachFromCommand("selection"),
     ),
-    reg("arenaChat.attachFile", (uri?: unknown) =>
+    reg("auroraCode.attachFile", (uri?: unknown) =>
       provider.attachFromCommand(
         "file",
         uri instanceof vscode.Uri ? uri : undefined,
       ),
     ),
-    reg("arenaChat.openLog", () => log.show(true)),
+    reg("auroraCode.openLog", () => log.show(true)),
   );
 }
 

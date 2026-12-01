@@ -142,7 +142,7 @@ async function streamOnce(p: StreamParams): Promise<StreamResult> {
     }
     throw new ArenaError(
       "network",
-      `Could not reach ${host}. Check your connection and the arenaChat.baseUrl setting.`,
+      `Could not reach ${host}. Check your connection and the auroraCode.baseUrl setting.`,
     );
   }
 
