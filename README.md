@@ -13,7 +13,7 @@ A lightweight VS Code sidebar chat extension for [Arena](https://api.preview.are
 
 ## Requirements
 
-- **VS Code** `1.90.0` or newer.
+- **VS Code** `1.146.0` or newer.
 - An **Arena API key** (or a key for an OpenAI-compatible endpoint configured via `auroraCode.baseUrl`).
 
 ## Getting Started

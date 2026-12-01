@@ -4,7 +4,11 @@
   "version": "1.0.0",
   "description": "Sidebar chat for Arena AI models, with one-click file and selection attachments.",
   "publisher": "local",
-  "engines": { "vscode": "^1.90.0" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sachin-8125/aurora-code.git"
+  },
+  "engines": { "vscode": "^1.146.0" },
   "categories": ["AI", "Chat"],
   "main": "./dist/extension.js",
   "contributes": {
@@ -85,7 +89,7 @@
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "typecheck": "tsc -p . && tsc -p webview",
-    "package": "npm run typecheck && npm run build && vsce package"
+    "package": "npm run typecheck && npm run build && vsce package --skip-license"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
