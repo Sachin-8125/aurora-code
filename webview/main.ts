@@ -1,4 +1,4 @@
-import { MODES, type Attachment, type ChatMessage, type Conversation, type HostToWebview, type Mode, type WebviewToHost } from '../src/protocol';
+import { MODES, type Attachment, type ChatMessage, type Conversation, type HostToWebview, type Mode, type ModelInfo, type WebviewToHost } from '../src/protocol';
 import { renderMarkdown } from './markdown';
 
 interface WebviewState {
@@ -17,6 +17,7 @@ const ICON = {
   clip: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 7.6 8.1 12.7a3 3 0 0 1-4.2-4.2l5.4-5.4a2 2 0 0 1 2.8 2.8L6.7 11.3a1 1 0 0 1-1.4-1.4l4.9-4.9"/></svg>',
   send: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>',
   stop: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>',
+  refresh: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.5v2.8h-2.8"/></svg>',
 };
 
 const MODE_HINT: Record<Mode, string> = {
@@ -29,6 +30,10 @@ const MODE_HINT: Record<Mode, string> = {
 const state = {
   conv: null as Conversation | null,
   mode: 'auto' as Mode,
+  selectedModel: '',
+  models: [] as ModelInfo[],
+  modelsLoading: false,
+  modelsError: '',
   busy: false,
   hasKey: true,
   modelOverride: '',
@@ -42,6 +47,10 @@ app.innerHTML = `
     <footer class="dock">
       <div id="banner" class="banner" hidden style="display: none"></div>
       <div id="chips" class="chips"></div>
+      <div class="model-row">
+        <select id="modelSelect" class="model-select" aria-label="Model"></select>
+        <button id="refreshModels" type="button" class="icon-btn" title="Refresh models" aria-label="Refresh models">${ICON.refresh}</button>
+      </div>
       <div id="modes" class="modes" role="radiogroup" aria-label="How Arena picks the model">
         <span class="thumb"></span>
         ${MODES.map((m) => `<button type="button" role="radio" data-mode="${m}" title="${MODE_HINT[m]}">${m}</button>`).join('')}
@@ -59,6 +68,8 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const transcript = $<HTMLElement>('transcript');
 const banner = $<HTMLElement>('banner');
 const chips = $<HTMLElement>('chips');
+const modelSelect = $<HTMLSelectElement>('modelSelect');
+const refreshModelsBtn = $<HTMLButtonElement>('refreshModels');
 const modes = $<HTMLElement>('modes');
 const modeNote = $<HTMLElement>('modeNote');
 const input = $<HTMLTextAreaElement>('input');
@@ -172,8 +183,45 @@ function updateStream(id: string, text: string): void {
 
 // ---- dock ---------------------------------------------------------------------
 
+function renderModelSelect(): void {
+  const active = state.modelOverride || state.selectedModel;
+  const options: HTMLElement[] = [
+    h(
+      'option',
+      { value: '' },
+      state.modelsLoading && state.models.length === 0
+        ? 'Routing mode (loading models…)'
+        : 'Routing mode (use selector below)',
+    ),
+  ];
+
+  const known = new Set(state.models.map((m) => m.id));
+  if (active && !known.has(active)) {
+    options.push(h('option', { value: active }, active));
+  }
+  for (const m of state.models) {
+    options.push(
+      h('option', { value: m.id }, m.ownedBy ? `${m.id} (${m.ownedBy})` : m.id),
+    );
+  }
+
+  modelSelect.replaceChildren(...options);
+  modelSelect.value = active;
+  modelSelect.disabled = state.modelOverride !== '';
+  modelSelect.title = state.modelOverride
+    ? `Overridden by auroraCode.model setting: ${state.modelOverride}`
+    : 'Pick a specific model or use routing mode';
+
+  refreshModelsBtn.disabled =
+    !state.hasKey || state.modelsLoading || state.modelOverride !== '';
+  refreshModelsBtn.classList.toggle('spinning', state.modelsLoading);
+  refreshModelsBtn.title = state.modelsLoading
+    ? 'Loading models…'
+    : 'Refresh models';
+}
+
 function renderModes(): void {
-  const locked = state.modelOverride !== '';
+  const locked = state.modelOverride !== '' || state.selectedModel !== '';
   modes.setAttribute('aria-disabled', String(locked));
   modes.style.setProperty('--i', String(Math.max(0, MODES.indexOf(state.mode))));
   modes.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach((b) => {
@@ -182,8 +230,16 @@ function renderModes(): void {
     b.tabIndex = on ? 0 : -1;
     b.disabled = locked;
   });
-  modeNote.hidden = !locked;
-  modeNote.textContent = locked ? `Using the model set in settings: ${state.modelOverride}` : '';
+  if (state.modelOverride !== '') {
+    modeNote.hidden = false;
+    modeNote.textContent = `Using the model set in settings: ${state.modelOverride}`;
+  } else if (state.modelsError) {
+    modeNote.hidden = false;
+    modeNote.textContent = `Could not load models: ${state.modelsError}`;
+  } else {
+    modeNote.hidden = true;
+    modeNote.textContent = '';
+  }
 }
 
 function renderChips(): void {
@@ -227,6 +283,7 @@ function autosize(): void {
 }
 
 function renderDock(): void {
+  renderModelSelect();
   renderModes();
   renderChips();
   renderBanner();
@@ -281,6 +338,16 @@ input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
 });
 
+modelSelect.addEventListener('change', () => {
+  state.selectedModel = modelSelect.value;
+  api.postMessage({ type: 'setModel', model: state.selectedModel });
+  renderModes();
+});
+refreshModelsBtn.addEventListener('click', () => {
+  if (!state.hasKey || state.modelsLoading || state.modelOverride !== '') return;
+  api.postMessage({ type: 'refreshModels' });
+});
+
 modes.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-mode]');
   if (!b || b.disabled) return;
@@ -289,7 +356,7 @@ modes.addEventListener('click', (e) => {
   renderModes();
 });
 modes.addEventListener('keydown', (e) => {
-  if (state.modelOverride !== '') return;
+  if (state.modelOverride !== '' || state.selectedModel !== '') return;
   let next: Mode | undefined;
   const idx = MODES.indexOf(state.mode);
   switch (e.key) {
@@ -375,10 +442,22 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       const isNewConv = state.conv?.id !== msg.conversation.id;
       state.conv = msg.conversation;
       state.mode = msg.mode;
+      state.selectedModel = msg.selectedModel;
+      state.models = msg.models;
+      state.modelsLoading = msg.modelsLoading;
+      state.modelsError = msg.modelsError ?? '';
       state.busy = msg.busy;
       state.hasKey = msg.hasKey;
       state.modelOverride = msg.modelOverride;
       renderAll(isNewConv);
+      break;
+    }
+    case 'models': {
+      state.models = msg.models;
+      state.modelsLoading = msg.loading;
+      state.modelsError = msg.error ?? '';
+      renderModelSelect();
+      renderModes();
       break;
     }
     case 'message': {
@@ -397,6 +476,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       break;
     case 'hasKey':
       state.hasKey = msg.hasKey;
+      renderModelSelect();
       renderBanner();
       break;
     case 'attached':

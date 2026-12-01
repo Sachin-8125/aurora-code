@@ -57,6 +57,18 @@ export interface StreamResult {
   traceId?: string;
 }
 
+export interface ArenaModel {
+  id: string;
+  ownedBy?: string;
+}
+
+export interface FetchModelsParams {
+  baseUrl: string;
+  apiKey: string;
+  signal?: AbortSignal;
+  log?: (line: string) => void;
+}
+
 const abortError = () =>
   Object.assign(new Error("Aborted"), { name: "AbortError" });
 
@@ -114,6 +126,19 @@ async function toError(res: Response): Promise<ArenaError> {
   return new ArenaError("request", message, detail);
 }
 
+function networkUnreachableError(url: string): ArenaError {
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {
+    /* keep the raw url */
+  }
+  return new ArenaError(
+    "network",
+    `Could not reach ${host}. Check your connection and the auroraCode.baseUrl setting.`,
+  );
+}
+
 async function streamOnce(p: StreamParams): Promise<StreamResult> {
   const url = `${p.baseUrl.replace(/\/+$/, "")}/chat/completions`;
   let res: Response;
@@ -134,16 +159,7 @@ async function streamOnce(p: StreamParams): Promise<StreamResult> {
     });
   } catch (err) {
     if (p.signal.aborted) throw err;
-    let host = url;
-    try {
-      host = new URL(url).host;
-    } catch {
-      /* keep the raw url */
-    }
-    throw new ArenaError(
-      "network",
-      `Could not reach ${host}. Check your connection and the auroraCode.baseUrl setting.`,
-    );
+    throw networkUnreachableError(url);
   }
 
   const traceId = res.headers.get("x-arena-trace-id") ?? undefined;
@@ -255,4 +271,64 @@ export async function streamChat(p: StreamParams): Promise<StreamResult> {
     await sleep(wait, p.signal);
     return streamOnce(wrapped);
   }
+}
+
+/** Fetches available models from the OpenAI-compatible `/models` endpoint. */
+export async function fetchModels(
+  p: FetchModelsParams,
+): Promise<ArenaModel[]> {
+  const url = `${p.baseUrl.replace(/\/+$/, "")}/models`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${p.apiKey}`,
+      },
+      signal: p.signal,
+    });
+  } catch (err) {
+    if (p.signal?.aborted) throw err;
+    throw networkUnreachableError(url);
+  }
+
+  const traceId = res.headers.get("x-arena-trace-id") ?? undefined;
+  p.log?.(`GET /models -> ${res.status} trace=${traceId ?? "-"}`);
+  if (!res.ok) throw await toError(res);
+
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new ArenaError("provider", "Arena returned invalid JSON for /models.", {
+      status: res.status,
+      traceId,
+    });
+  }
+
+  const rawList = Array.isArray(body)
+    ? body
+    : body && typeof body === "object"
+      ? Array.isArray((body as { data?: unknown }).data)
+        ? (body as { data: unknown[] }).data
+        : Array.isArray((body as { models?: unknown }).models)
+          ? (body as { models: unknown[] }).models
+          : []
+      : [];
+
+  const byId = new Map<string, ArenaModel>();
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as { id?: unknown; owned_by?: unknown };
+    if (typeof rec.id !== "string") continue;
+    const id = rec.id.trim();
+    if (!id || byId.has(id)) continue;
+    byId.set(id, {
+      id,
+      ownedBy: typeof rec.owned_by === "string" && rec.owned_by ? rec.owned_by : undefined,
+    });
+  }
+
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
