@@ -2,7 +2,6 @@ import * as vscode from "vscode";
 import { randomBytes, randomUUID } from "crypto";
 import {
   ArenaError,
-  fetchModels,
   streamChat,
   type ApiMessage,
 } from "./arenaClient";
@@ -16,13 +15,11 @@ import {
   type ErrorKind,
   type HostToWebview,
   type Mode,
-  type ModelInfo,
   type WebviewToHost,
 } from "./protocol";
 
 const SECRET_KEY = "auroraCode.apiKey";
 const MODE_KEY = "auroraCode.mode";
-const MODEL_KEY = "auroraCode.selectedModel";
 const FLUSH_MS = 40;
 
 export interface StatusInfo {
@@ -46,10 +43,6 @@ export class SidebarProvider
   private ready = false;
   private queue: HostToWebview[] = [];
   private inflight?: Inflight;
-  private modelsAbort?: AbortController;
-  private models: ModelInfo[] = [];
-  private modelsLoading = false;
-  private modelsError?: string;
   private flushTimer?: NodeJS.Timeout;
   private dirty?: { convId: string; id: string };
   private lastError?: string;
@@ -63,14 +56,7 @@ export class SidebarProvider
     private readonly log: vscode.OutputChannel,
   ) {
     this.configListener = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("auroraCode.baseUrl")) {
-        this.models = [];
-        this.modelsError = undefined;
-        void this.loadModels(true);
-      } else if (
-        e.affectsConfiguration("auroraCode.model") ||
-        e.affectsConfiguration("auroraCode.defaultMode")
-      ) {
+      if (e.affectsConfiguration("auroraCode.defaultMode")) {
         this.emitStatus();
         void this.pushState();
       }
@@ -102,7 +88,6 @@ export class SidebarProvider
 
   dispose() {
     this.inflight?.abort.abort();
-    this.modelsAbort?.abort();
     this.configListener.dispose();
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.statusEmitter.dispose();
@@ -148,15 +133,6 @@ export class SidebarProvider
       this.cfg().get<string>("baseUrl") || "https://api.preview.arena.ai/v1"
     );
   }
-  private modelOverride(): string {
-    return (this.cfg().get<string>("model") ?? "").trim();
-  }
-  private get selectedModel(): string {
-    return (this.ctx.globalState.get<string>(MODEL_KEY) ?? "").trim();
-  }
-  private activeModel(): string {
-    return this.modelOverride() || this.selectedModel || this.mode;
-  }
   private maxKB(): number {
     return Math.min(
       512,
@@ -191,13 +167,8 @@ export class SidebarProvider
       type: "state",
       conversation: conv,
       mode: this.mode,
-      selectedModel: this.selectedModel,
-      models: this.models,
-      modelsLoading: this.modelsLoading,
-      modelsError: this.modelsError,
       busy: !!this.inflight,
       hasKey,
-      modelOverride: this.modelOverride(),
       maxAttachmentKB: this.maxKB(),
     });
   }
@@ -205,57 +176,9 @@ export class SidebarProvider
   private emitStatus() {
     this.statusEmitter.fire({
       busy: !!this.inflight,
-      label: this.activeModel(),
+      label: this.mode,
       error: this.lastError,
     });
-  }
-
-  private async loadModels(force = false) {
-    const apiKey = await this.ctx.secrets.get(SECRET_KEY);
-    if (!apiKey) {
-      this.modelsAbort?.abort();
-      this.models = [];
-      this.modelsLoading = false;
-      this.modelsError = undefined;
-      this.post({ type: "models", models: [], loading: false });
-      return;
-    }
-    if (this.modelsLoading && !force) return;
-
-    this.modelsAbort?.abort();
-    const abort = new AbortController();
-    this.modelsAbort = abort;
-    this.modelsLoading = true;
-    this.modelsError = undefined;
-    this.post({ type: "models", models: this.models, loading: true });
-
-    try {
-      const models = await fetchModels({
-        baseUrl: this.baseUrl(),
-        apiKey,
-        signal: abort.signal,
-        log: (line) => this.log.appendLine(line),
-      });
-      if (abort.signal.aborted) return;
-      this.models = models;
-      this.modelsLoading = false;
-      this.modelsError = undefined;
-      this.post({ type: "models", models: this.models, loading: false });
-    } catch (err) {
-      if (abort.signal.aborted) return;
-      const described = describeError(err);
-      this.modelsLoading = false;
-      this.modelsError = described.message;
-      this.log.appendLine(
-        `models fetch error: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      this.post({
-        type: "models",
-        models: this.models,
-        loading: false,
-        error: this.modelsError,
-      });
-    }
   }
 
   private async onMessage(raw: unknown) {
@@ -267,9 +190,6 @@ export class SidebarProvider
           this.ready = true;
           await this.pushState();
           for (const q of this.queue.splice(0)) this.post(q);
-          if (this.models.length === 0 && !this.modelsLoading) {
-            void this.loadModels();
-          }
           break;
         case "send":
           if (typeof msg.text === "string")
@@ -289,16 +209,6 @@ export class SidebarProvider
             await this.ctx.globalState.update(MODE_KEY, msg.mode);
             this.emitStatus();
           }
-          break;
-        case "setModel":
-          if (typeof msg.model === "string") {
-            await this.ctx.globalState.update(MODEL_KEY, msg.model.trim());
-            this.emitStatus();
-            await this.pushState();
-          }
-          break;
-        case "refreshModels":
-          await this.loadModels(true);
           break;
         case "copy":
           if (typeof msg.text === "string") {
@@ -394,7 +304,6 @@ export class SidebarProvider
   private async runCompletion(convId: string, apiKey: string, mode: Mode) {
     const conv = this.store.get(convId);
     if (!conv) return;
-    const model = this.modelOverride() || this.selectedModel || mode;
     const assistant: ChatMessage = {
       id: randomUUID(),
       role: "assistant",
@@ -416,7 +325,7 @@ export class SidebarProvider
       const result = await streamChat({
         baseUrl: this.baseUrl(),
         apiKey,
-        model,
+        model: mode,
         messages: this.buildApiMessages(conv, assistant.id),
         signal: abort.signal,
         onDelta: (piece) => this.onDelta(convId, assistant.id, piece),
@@ -625,17 +534,11 @@ export class SidebarProvider
     this.lastError = undefined;
     this.post({ type: "hasKey", hasKey: true });
     this.emitStatus();
-    void this.loadModels(true);
   }
 
   async clearApiKey() {
     await this.ctx.secrets.delete(SECRET_KEY);
-    this.modelsAbort?.abort();
-    this.models = [];
-    this.modelsLoading = false;
-    this.modelsError = undefined;
     this.post({ type: "hasKey", hasKey: false });
-    this.post({ type: "models", models: [], loading: false });
     void vscode.window.showInformationMessage("Arena API key removed.");
   }
 

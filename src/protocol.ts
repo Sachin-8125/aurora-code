@@ -39,26 +39,8 @@ export interface Conversation {
   updatedAt: number;
 }
 
-export interface ModelInfo {
-  id: string;
-  ownedBy?: string;
-}
-
 export type HostToWebview =
-  | {
-      type: 'state';
-      conversation: Conversation;
-      mode: Mode;
-      selectedModel: string;
-      models: ModelInfo[];
-      modelsLoading: boolean;
-      modelsError?: string;
-      busy: boolean;
-      hasKey: boolean;
-      modelOverride: string;
-      maxAttachmentKB: number;
-    }
-  | { type: 'models'; models: ModelInfo[]; loading: boolean; error?: string }
+  | { type: 'state'; conversation: Conversation; mode: Mode; busy: boolean; hasKey: boolean; maxAttachmentKB: number }
   | { type: 'message'; message: ChatMessage }
   /** Full text so far for a streaming message. Idempotent, so a missed one never corrupts the view. */
   | { type: 'stream'; id: string; text: string }
@@ -76,8 +58,6 @@ export type WebviewToHost =
   | { type: 'retry'; mode: Mode }
   | { type: 'attach' }
   | { type: 'setMode'; mode: Mode }
-  | { type: 'setModel'; model: string }
-  | { type: 'refreshModels' }
   | { type: 'copy'; text: string }
   | { type: 'insert'; text: string }
   | { type: 'openLink'; url: string }

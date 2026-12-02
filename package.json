@@ -1,8 +1,8 @@
 {
   "name": "aurora-code",
   "displayName": "Aurora Code",
-  "version": "1.0.0",
-  "description": "Sidebar chat for Arena AI models, with one-click file and selection attachments.",
+  "version": "1.1.0",
+  "description": "Sidebar chat using Arena AI routing modes, with one-click file and selection attachments.",
   "publisher": "local",
   "repository": {
     "type": "git",
@@ -58,11 +58,6 @@
           "enum": ["auto", "max", "fast", "cheap"],
           "default": "auto",
           "description": "Routing mode used until you pick one in the sidebar."
-        },
-        "auroraCode.model": {
-          "type": "string",
-          "default": "",
-          "description": "Use one specific model name instead of a routing mode. Leave empty to use the mode selector."
         },
         "auroraCode.systemPrompt": {
           "type": "string",
